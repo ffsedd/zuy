@@ -9,7 +9,12 @@ logger = setup_logger(__name__)
 
 def copy_to_zakazky(fp: Path, zmap: Dict[int, Path], rename: Optional[str] = None) -> None:
     pattern = r"(\d{4})v\d+"
-    if m := re.match(pattern, fp.stem) or re.match(pattern, fp.parent.stem):
+    m = re.match(pattern, fp.stem)
+    if not m:
+        m = next(
+            (match for parent in fp.parents if (match := re.fullmatch(pattern, parent.name))), None
+        )
+    if m:
         zak = int(m.group(1))
     else:
         logger.warning(f"Cannot guess zakazka from {fp}")
@@ -21,7 +26,11 @@ def copy_to_zakazky(fp: Path, zmap: Dict[int, Path], rename: Optional[str] = Non
 
     trg_dir = zmap[zak] / "pytex/sem"
     trg_dir.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(fp, trg_dir / (rename or fp.name))
+    target = trg_dir / (rename or fp.name)
+    if target.exists():
+        logger.warning(f"Destination exists, skipping copy: {target}")
+        return
+    shutil.copy2(fp, target)
     logger.info(f"Copied {fp.name} -> {trg_dir}")
 
 

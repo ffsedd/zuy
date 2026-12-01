@@ -116,6 +116,7 @@ def plot_correlations_from_tsv(fpath) -> None:
             "Total",
             "No",
             "Sum",
+            "Site",
         )
     )
     df = df.drop(columns=drop_cols)

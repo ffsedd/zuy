@@ -21,6 +21,7 @@ from zuy.semeds.pipelines.df_split import df_split
 from zuy.semeds.pipelines.merge_xlsx import merge_xlsx
 from zuy.semeds.plot_element_correlations import plot_correlations_from_tsv
 from zuy.semeds.pipelines.copy_result import copy_to_zakazky
+from zuy.semeds.pipelines.paths import sample_site_prefix, site_identity
 from zuy.common.xlsxtools import (
     # freeze_header_and_first_col,
     # set_column_widths_mm,
@@ -56,12 +57,11 @@ def merge_and_clean_xlsx(root: Path, outdir: Path, overwrite: bool = False) -> p
 
     # Merge
     merged_path = outdir / "weight_merged.xlsx"
+    merged = merge_xlsx(root)
+    df = merged["weight"]
     if merged_path.exists() and not overwrite:
-        df = pd.read_excel(merged_path)
-        logger.info(f"Loaded merged XLSX: {merged_path} ({df.shape})")
+        logger.warning(f"Existing {merged_path} was not updated; using freshly validated input")
     else:
-        merged = merge_xlsx(root)
-        df = merged["weight"]
         # df.to_excel(merged_path, index=False)
         # set_column_widths_mm(
         #     merged_path,
@@ -81,11 +81,12 @@ def merge_and_clean_xlsx(root: Path, outdir: Path, overwrite: bool = False) -> p
 
     # Clean
     clean_path = outdir / "weight_clean.xlsx"
+    df_clean = clean_df(df.copy())
+    if len(df_clean) != len(df):
+        raise ValueError(f"Cleaning lost rows: {len(df)} before, {len(df_clean)} after")
     if clean_path.exists() and not overwrite:
-        df_clean = pd.read_excel(clean_path, index_col=(0, 1, 2))
-        logger.info(f"Loaded cleaned XLSX: {clean_path} ({df_clean.shape})")
+        logger.warning(f"Existing {clean_path} was not updated; using freshly validated input")
     else:
-        df_clean = clean_df(df)
         # df_clean.to_excel(clean_path)
         # set_column_widths_mm(
         #     merged_path,
@@ -115,9 +116,12 @@ def save_sample_outputs(
         xls_path = outdir / f"{name}.xls"
         if not xls_path.exists() or overwrite:
             save_formatted_xlsx(xls_path, {"results": df}, widths=[(0, 50, 5)])
-            df2 = df.droplevel(["Zakazka", "Sample"]).drop(
-                columns=["source_file", "Site", "Project"]
-            )
+            df2 = df.droplevel(["Zakazka", "Sample"])
+            if df2["Site"].fillna("").map(site_identity).nunique() > 1:
+                df2 = df2.set_index("Site", append=True).reorder_levels(["Site", "No"])
+            else:
+                df2 = df2.drop(columns=["Site"])
+            df2 = df2.drop(columns=["source_file", "Project"])
             (outdir / f"{name}.tex").write_text(
                 re.sub(r" &", "\t&", df2.fillna("").to_latex(float_format="%.1f"))
             )
@@ -134,7 +138,8 @@ def plot_spectra_dir(dpath: Path, overwrite: bool = False, smooth_window: int = 
     if not msa_files:
         return
 
-    out_pdf = dpath / f"{dpath.name}_spectra.pdf"
+    prefix = sample_site_prefix(dpath)
+    out_pdf = dpath / f"{prefix}_spectra.pdf"
     if out_pdf.exists() and not overwrite:
         logger.info(f"Skipped existing plot: {out_pdf.name}")
         return
@@ -145,7 +150,7 @@ def plot_spectra_dir(dpath: Path, overwrite: bool = False, smooth_window: int = 
         s_tidy = tidy_spectrum(s, smooth_window=smooth_window)
         plot_spectrum(s_tidy, ax=ax, mph_perc=0.1, mpd=2, thl_perc=0.03)
 
-    ax.set_title(dpath.name)
+    ax.set_title(prefix)
     ax.set_xlabel("Energy (keV)")
     ax.set_ylabel("Counts")
     ax.set_yscale("sqrt")  # type: ignore
@@ -168,7 +173,7 @@ def main() -> None:
     zmap = zak_dict(zak_dir)
 
     rename_files_and_dirs(root)
-    convert_tiff_to_jpg(root, outdir, overwrite=False)
+    convert_tiff_to_jpg(root, outdir, overwrite=args.overwrite)
 
     df_clean = merge_and_clean_xlsx(root, outdir, args.overwrite)
     samples = df_split(df_clean)
@@ -189,7 +194,7 @@ def main() -> None:
                 if fp.suffix.lower() in {".xls", ".tex", ".tsv", ".pdf", ".png", ".jpg"}:
                     copy_to_zakazky(fp, zmap)
                 elif fp.suffix.lower() == ".msa":
-                    copy_to_zakazky(fp, zmap, rename=f"{d.name}_{fp.name}")
+                    copy_to_zakazky(fp, zmap, rename=f"{sample_site_prefix(d)}_{fp.name}")
     else:
         logger.info("Copy flag not set, skipping copy.")
 

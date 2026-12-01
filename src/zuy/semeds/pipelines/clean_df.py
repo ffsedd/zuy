@@ -36,18 +36,8 @@ def clean_df(df: pd.DataFrame) -> pd.DataFrame:
     if "Sample" in df.columns:
         df["Sample"] = df["Sample"].astype(str)
 
-        # Detect if Sample contains a separator that implies Zakazka+Sample
-        # If not, do nothing (uses integer-only Sample).
-        sample0 = df["Sample"].iloc[0]
-        if any(sep in sample0 for sep in ["_", "-", "v", "V"]):
-            # previous logic: split into Zakazka and Sample
-            split_char = None
-            for ch in ["_", "-", "v", "V"]:
-                if ch in sample0:
-                    split_char = ch
-                    break
-            if split_char:
-                df[["Zakazka", "Sample"]] = df["Sample"].str.split(split_char, expand=True)
+        if df["Sample"].str.contains(r"[_vV-]").any():
+            df[["Zakazka", "Sample"]] = df["Sample"].str.extract(r"^\s*(\d+)[_vV-](\d+)\s*$")
         else:
             # integer-only Sample; ensure we keep Sample and create a placeholder Zakazka if needed
             # If you have a separate column or logic for Zakazka, use that here.

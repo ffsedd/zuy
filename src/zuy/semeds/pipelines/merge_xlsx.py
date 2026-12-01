@@ -6,6 +6,7 @@ import pandas as pd  # type: ignore
 from pandas import DataFrame  # type: ignore
 
 from zuy.common.logger import setup_logger
+from zuy.semeds.pipelines.validate_xlsx import validate_workbook
 
 logger = setup_logger(__name__)
 
@@ -99,8 +100,16 @@ def merge_xlsx(dpath: Path) -> dict[str, DataFrame]:
 
     for fp in fpaths:
         logger.info(f"Processing: {fp.name}")
+        counts = validate_workbook(fp)
         tables = tables_from_xlsx(fp)
         categorized = categorize_tables(tables)
+
+        for key in ("weight", "oxide"):
+            actual = sum(len(table) for table in categorized.get(key, []))
+            if actual != counts[key]:
+                raise ValueError(
+                    f"{fp}: {key} row count mismatch: {counts[key]} validated, {actual} read"
+                )
 
         for key, group in categorized.items():
             tables_by_category.setdefault(key, []).extend(group)
