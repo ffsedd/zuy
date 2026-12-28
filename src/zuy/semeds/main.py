@@ -20,7 +20,7 @@ from zuy.semeds.pipelines.convert_spectra import convert_gli_txt_spectra_to_msa
 from zuy.semeds.pipelines.df_split import df_split
 from zuy.semeds.pipelines.merge_xlsx import merge_xlsx
 from zuy.semeds.plot_element_correlations import plot_correlations_from_tsv
-from zuy.semeds.pipelines.copy_result import copy_to_zakazky
+from zuy.semeds.pipelines.copy_result import copy_to_zakazky, create_layer_map
 from zuy.semeds.pipelines.paths import sample_site_prefix, site_identity
 from zuy.common.xlsxtools import (
     # freeze_header_and_first_col,
@@ -188,6 +188,9 @@ def main() -> None:
 
     if args.copy:
         logger.info("Copying results to zakazka directories...")
+
+        for zak in sorted({sample.zakazka for sample in samples}):
+            create_layer_map(zak, zmap, df_clean)
 
         for d in [outdir] + list(spectra_dirs):
             for fp in d.iterdir():
