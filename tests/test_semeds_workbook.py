@@ -7,6 +7,7 @@ from zuy.semeds.pipelines.clean_df import clean_df
 from zuy.semeds.pipelines.df_split import df_split
 from zuy.semeds.pipelines.merge_xlsx import merge_xlsx
 from zuy.semeds.pipelines.validate_xlsx import validate_workbook
+from zuy.semeds.main import save_sample_outputs
 
 
 HEADER: list[object] = [
@@ -30,14 +31,22 @@ def workbook(
             pd.DataFrame(extra).to_excel(book, sheet_name="Other", index=False, header=False)
 
 
-def test_reconciles_tables_and_mixed_sample_separators(tmp_path: Path) -> None:
+def test_reconciles_tables_and_mixed_sample_separators(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     path = tmp_path / "data.xlsx"
-    workbook(path, [[], HEADER, ROW, [2, 20, 50, 70, "project", "2725v1", "Site 1"]])
+    workbook(path, [[], [], HEADER, ROW, [2, 20, 50, 70, "project", "2725v1", "Site 1"]])
     assert validate_workbook(path) == {"weight": 2, "oxide": 0}
     merged = merge_xlsx(tmp_path)["weight"]
     cleaned = clean_df(merged)
     assert len(cleaned) == 2
-    assert sum(map(len, df_split(cleaned).values())) == 2
+    samples = df_split(cleaned)
+    assert sum(map(len, samples.values())) == 2
+    monkeypatch.setattr("zuy.semeds.main.plot_correlations_from_tsv", lambda path: None)
+    save_sample_outputs(samples, tmp_path / "processed")
+    header = (tmp_path / "processed/2725v1.tex").read_text().splitlines()[2]
+    assert header.split("&")[0].strip() == ""
+    assert "O" in header and "Fe" in header
 
 
 @pytest.mark.parametrize(

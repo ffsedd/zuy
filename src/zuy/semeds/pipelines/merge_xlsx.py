@@ -35,6 +35,7 @@ def split_on_header_row(
         data = data.dropna(how="all")
         print(data)
         data.columns = header
+        data.columns.name = None
 
         # add filename column
         data["source_file"] = fname

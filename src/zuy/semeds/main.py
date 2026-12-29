@@ -144,7 +144,7 @@ def plot_spectra_dir(dpath: Path, overwrite: bool = False, smooth_window: int = 
         logger.info(f"Skipped existing plot: {out_pdf.name}")
         return
 
-    fig, ax = plt.subplots(figsize=(10, 4.9))
+    fig, ax = plt.subplots(figsize=(14, 4.9))
     for f in msa_files:
         s = parse_msa_file(f)
         s_tidy = tidy_spectrum(s, smooth_window=smooth_window)
@@ -158,6 +158,7 @@ def plot_spectra_dir(dpath: Path, overwrite: bool = False, smooth_window: int = 
     ax.set_ylim(bottom=0)
     ax.xaxis.set_major_locator(MultipleLocator(1))
     ax.grid(True)
+    ax.legend(loc="upper right")
     plt.tight_layout()
     plt.savefig(out_pdf, dpi=300)
     plt.close(fig)
