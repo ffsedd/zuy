@@ -148,6 +148,9 @@ def plot_spectra_dir(dpath: Path, overwrite: bool = False, smooth_window: int = 
     for f in msa_files:
         s = parse_msa_file(f)
         s_tidy = tidy_spectrum(s, smooth_window=smooth_window)
+        title = s_tidy.metadata.get("TITLE")
+        if isinstance(title, float) and title.is_integer():
+            s_tidy.metadata["TITLE"] = str(int(title))
         plot_spectrum(s_tidy, ax=ax, mph_perc=0.1, mpd=2, thl_perc=0.03)
 
     ax.set_title(prefix)

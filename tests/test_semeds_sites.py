@@ -71,10 +71,28 @@ def test_multisite_duplicate_spots_are_distinct(
     assert list(tsv["No"]) == [1, 1]
 
 
-def test_spectrum_plot_uses_sample_and_site(tmp_path: Path) -> None:
+def test_spectrum_plot_uses_sample_and_site(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     site = tmp_path / "2725v1" / "Site 1"
     site.mkdir(parents=True)
     fixture = Path(__file__).parents[1] / "src/zuy/data/5.msa"
-    (site / "1.msa").write_bytes(fixture.read_bytes())
+    spectrum = fixture.read_text()
+    (site / "1.msa").write_text(spectrum)
+    (site / "2.msa").write_text(spectrum.replace("#TITLE       : 5", "#TITLE       : Spot A"))
+    (site / "3.msa").write_text(spectrum.replace("#TITLE       : 5", "#TITLE       : 5.5"))
+    from matplotlib import pyplot as plt
+
+    savefig = plt.savefig
+
+    def check_legend(*args, **kwargs):
+        assert [text.get_text() for text in plt.gca().get_legend().get_texts()] == [
+            "5",
+            "Spot A",
+            "5.5",
+        ]
+        savefig(*args, **kwargs)
+
+    monkeypatch.setattr(plt, "savefig", check_legend)
     plot_spectra_dir(site)
     assert (site / "2725v1_site1_spectra.pdf").is_file()
